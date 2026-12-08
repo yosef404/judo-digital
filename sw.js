@@ -1,5 +1,5 @@
 // Judo Digital - offline cache. Version bump invalidates old caches.
-const CACHE = 'judo-digital-q5-auto-20261118';
+const CACHE = 'judo-digital-q5-auto-20261118-c1';
 const ASSETS = ['./index.html', './wasm_exec.js', './judo.wasm'];
 
 self.addEventListener('install', (e) => {
