@@ -9,3 +9,5 @@ An accessible Hebrew judo game for blind and sighted players together. Keyboard 
 Also on itch.io: https://yosef-elhanan-shabtai.itch.io/judo-digital
 
 All rights reserved. © Yosef Elhanan Shabtai.
+
+ליצירת קשר / Contact: 052-454-0404, 6198225@gmail.com
