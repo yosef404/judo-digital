@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ג'ודו דיגיטלי</title>
+<style>
+  body { margin:0; background:#232d3c; color:#f6f0e2; font-family:Arial, sans-serif;
+         display:flex; flex-direction:column; align-items:center; min-height:100vh; }
+  h1 { font-size:1.4em; margin:14px 0 4px; }
+  p.note { margin:4px 0 12px; font-size:1em; color:#e8decc; }
+  #status { margin:10px; font-size:1em; }
+  #app { outline:none; width:100%; display:flex; flex-direction:column; align-items:center; }
+  canvas { outline:none; }
+</style>
+</head>
+<body>
+<div id="app" role="application" aria-label="ג'ודו דיגיטלי" tabindex="-1">
+<h1>ג'ודו דיגיטלי</h1>
+<p class="note">המשחק מדבר בעברית. לחיצה על כל מקש מפעילה את השמע ומתחילה את המשחק. אחרי הטעינה הראשונה המשחק עובד גם בלי אינטרנט.</p>
+<div id="status" role="status" aria-live="polite">טוען את המשחק... אנא המתינו.</div>
+</div>
+<script src="wasm_exec.js"></script>
+<script>
+// Offline support: cache the whole game for next visits.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW registration failed', e));
+}
+</script>
+<script>
+const status = document.getElementById('status');
+const app = document.getElementById('app');
+const go = new Go();
+const WASM_BYTES = 78196688; // size of judo.wasm, fallback when the server sends no content-length
+
+let wasmInstance = null; // set when loading+instantiation finished
+let gameStarted = false; // go.run was called (only ever from a real user gesture)
+
+function focusCanvasSoon() {
+  const t = setInterval(() => {
+    const c = document.querySelector('canvas');
+    if (c) { c.focus(); clearInterval(t); }
+  }, 100);
+}
+
+function startGame() {
+  if (gameStarted || !wasmInstance) return;
+  gameStarted = true;
+  status.style.display = 'none';
+  go.run(wasmInstance);
+  // Ebiten appends its canvas to <body>; give it keyboard focus.
+  focusCanvasSoon();
+}
+
+// Keys: the game needs Space/Enter/arrows to reach the canvas instead of
+// scrolling the page or activating a focused element, so capture them at
+// document level and cancel their default page behavior (listeners still fire).
+// The first real key press after loading is also what starts the game engine:
+// starting earlier would queue speech into a suspended AudioContext, and on
+// the first key press all the queued clips would burst out at once.
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ' || e.key === 'Enter' ||
+      e.key === 'ArrowUp' || e.key === 'ArrowDown' ||
+      e.key === 'ArrowLeft' || e.key === 'ArrowRight' ||
+      e.key === 'PageUp' || e.key === 'PageDown' ||
+      e.key === 'Home' || e.key === 'End') {
+    e.preventDefault();
+  }
+  startGame();
+  const c = document.querySelector('canvas');
+  if (c && document.activeElement !== c) c.focus();
+});
+document.addEventListener('mousedown', () => {
+  startGame();
+  const c = document.querySelector('canvas'); if (c) c.focus();
+});
+
+async function loadGame() {
+  const resp = await fetch('judo.wasm');
+  if (!resp.ok) throw new Error('http ' + resp.status);
+  const total = parseInt(resp.headers.get('content-length') || '', 10) || WASM_BYTES;
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let loaded = 0, lastShown = -1, lastTime = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.length;
+    const pct = Math.min(99, Math.round((loaded / total) * 100));
+    const now = Date.now();
+    if (pct !== lastShown && now - lastTime >= 1000) {
+      status.textContent = 'טוען את המשחק... ' + pct + ' אחוז';
+      lastShown = pct;
+      lastTime = now;
+    }
+  }
+  const bytes = new Uint8Array(loaded);
+  let off = 0;
+  for (const c of chunks) { bytes.set(c, off); off += c.length; }
+  status.textContent = 'טוען את המשחק... 100 אחוז';
+  const r = await WebAssembly.instantiate(bytes, go.importObject);
+  wasmInstance = r.instance;
+  status.textContent = 'המשחק נטען. משתמשי קורא מסך: ב-NVDA לחצו אינסרט ורווח, וב-JAWS לחצו אינסרט ו-Z, ואז לחצו על מקש כלשהו כדי להתחיל.';
+  // Move keyboard focus into the game area: role="application" switches screen
+  // readers to focus mode so keys reach the game, and the first key press then
+  // starts the engine (and with it, the sound).
+  app.focus();
+}
+
+loadGame().catch(e => { status.textContent = 'הטעינה נכשלה. נסו לרענן את הדף.'; console.error(e); });
+</script>
+</body>
+</html>
